@@ -195,7 +195,7 @@ class CurationEvaluator:
                 matches = pat.findall(content)
                 if matches:
                     suspicious_count += len(matches)
-            if suspicious_count >= 5:
+            if suspicious_count >= 3:
                 issues.append(f"File {rel_path} contains multiple suspicious placeholder tokens ({suspicious_count} found)")
                 is_false_pos = True
 

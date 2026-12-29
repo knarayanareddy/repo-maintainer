@@ -56,8 +56,12 @@ class LlmError(RuntimeError):
 
 def _redact(value: str) -> str:
     """Mask anything key-shaped so a log line can never leak a secret."""
-    masked = re.sub(r"(AIza)[A-Za-z0-9_\-]{10,}", r"\1***", str(value or ""))
-    return masked[:200]
+    text = str(value or "")
+    text = re.sub(r"(AIza)[A-Za-z0-9_\-]{10,}", r"\1***", text)
+    text = re.sub(r"(ghp_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]{8,}", r"\1***", text)
+    text = re.sub(r"github_pat_[A-Za-z0-9_]{8,}", "github_pat_***", text)
+    text = re.sub(r"(sk-[A-Za-z0-9_\-]{8,})", "sk-***", text)
+    return text[:200]
 
 
 def load_api_key() -> Optional[str]:

@@ -29,25 +29,35 @@ name: Autonomous Multi-Repo Curation
     # Runs daily at 07:17 UTC (09:17 AM CEST) matching local schedule
     - cron: '17 7 * * *'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   curate:
     name: Curate Repositories
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
       pull-requests: write
 
     steps:
       - name: Checkout Repo Maintainer
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
@@ -55,9 +65,9 @@ jobs:
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
         run: |
-          echo "$GH_PAT" | gh auth login --with-token
+          set -euo pipefail
+          printf '%s' "$GH_PAT" | gh auth login --with-token
           gh auth setup-git
-          git config --global url."https://x-access-token:${GH_PAT}@github.com/".insteadOf "https://github.com/"
           git config --global user.name "Autonomous Repo Maintainer"
           git config --global user.email "repo-maintainer@local.dev"
           gh auth status
@@ -78,21 +88,24 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
           GH_PAT: ${{ secrets.GH_PAT }}
+          INPUT_REPO: ${{ github.event.inputs.repo }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          INPUT_NO_LLM: ${{ github.event.inputs.no_llm }}
         run: |
-          set -o pipefail
-          EXTRA_ARGS=""
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --dry-run"
+          set -euo pipefail
+          ARGS=(--interval 15)
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
           fi
-          if [ "${{ github.event.inputs.no_llm }}" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --no-llm"
+          if [ "$INPUT_NO_LLM" = "true" ]; then
+            ARGS+=(--no-llm)
           fi
-          if [ -n "${{ github.event.inputs.repo }}" ] && [ "${{ github.event.inputs.repo }}" != "all" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --repo ${{ github.event.inputs.repo }}"
+          if [ -n "$INPUT_REPO" ] && [ "$INPUT_REPO" != "all" ]; then
+            ARGS+=(--repo "$INPUT_REPO")
           fi
 
-          echo "Starting daily_runner with args: $EXTRA_ARGS..."
-          python3 daily_runner.py --interval 15 $EXTRA_ARGS 2>&1 | tee curate.log
+          echo "Starting daily_runner with args: ${ARGS[*]}..."
+          python3 daily_runner.py "${ARGS[@]}" 2>&1 | tee curate.log
 
       - name: Notify Telegram on Result
         if: always()
