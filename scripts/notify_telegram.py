@@ -4,8 +4,18 @@
 import html
 import json
 import os
+import re
 import sys
 import urllib.request
+
+
+def _redact(text: str) -> str:
+    """Remove token-shaped values from text before sending it to Telegram."""
+    text = re.sub(r"(AIza)[A-Za-z0-9_\-]{10,}", r"\1***", text)
+    text = re.sub(r"(ghp_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]{8,}", r"\1***", text)
+    text = re.sub(r"github_pat_[A-Za-z0-9_]{8,}", "github_pat_***", text)
+    text = re.sub(r"sk-[A-Za-z0-9_\-]{8,}", "sk-***", text)
+    return text
 
 
 def main():
@@ -28,8 +38,7 @@ def main():
             with open(logfile, "r", encoding="utf-8", errors="replace") as f:
                 full_content = f.read()
                 lines = full_content.splitlines()
-                summary = "\n".join(lines[-10:]).strip()
-                import re
+                summary = _redact("\n".join(lines[-10:]).strip())
                 for url in re.findall(r"https://[a-zA-Z0-9_\-\.]+github\.io[^\s\"'>,\)]+", full_content):
                     clean_url = url.rstrip(".")
                     if clean_url not in live_links:
@@ -49,7 +58,10 @@ def main():
 
     live_block = ""
     if live_links:
-        link_items = "\n".join([f"• <a href=\"{u}\">{u.split('/')[-2] if u.split('/')[-2] else 'Showcase Gallery'}</a>" for u in live_links[:10]])
+        link_items = "\n".join(
+            f"• <a href=\"{html.escape(u, quote=True)}\">{html.escape(u.split('/')[-2] or 'Showcase Gallery')}</a>"
+            for u in live_links[:10]
+        )
         live_block = f"\n\n<b>🌐 Live Demos Deployed:</b>\n{link_items}\n"
 
     text = (
